@@ -1,0 +1,51 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+button, a, [role=button] { transition: background-color 240ms cubic-bezier(0.2, 0, 0, 1), color 200ms ease, transform 150ms cubic-bezier(0.2, 0, 0, 1), box-shadow 240ms ease, border-color 240ms ease; -webkit-tap-highlight-color: transparent; }
+button:hover, a:hover, [role=button]:hover { transform: translateY(-1px); box-shadow: 0 6px 18px -6px rgba(28, 23, 20, 0.16); }
+button:active, a:active, [role=button]:active { transform: scale(0.97); }
+.m3-long-press { background-color: #F2C96B !important; color: #1C1714 !important; border-color: #D49B2A !important; box-shadow: 0 0 0 4px rgba(242, 201, 107, 0.35), 0 10px 24px -6px rgba(212, 155, 42, 0.45) !important; transform: scale(0.96) !important; }
+.m3-ripple { position: absolute; border-radius: 9999px; pointer-events: none; background: radial-gradient(circle, rgba(242, 201, 107, 0.55) 0%, rgba(242, 201, 107, 0.15) 60%, transparent 100%); transform: scale(0); animation: m3-ripple-anim 580ms cubic-bezier(0.2, 0, 0, 1) forwards; }
+@keyframes m3-ripple-anim { to { transform: scale(1); opacity: 0; } }
+
+.astra-splash{display:flex;flex-direction:column;align-items:center;gap:12px;}
+.astra-ring{position:relative;width:72px;height:72px;border-radius:9999px;padding:4px;background:conic-gradient(from 0deg,#4285F4,#9B72CB,#D96570,#F2C96B,#4285F4);animation:astra-spin 1.4s linear infinite;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 28px -6px rgba(66,133,244,0.3);}
+.astra-logo{width:64px;height:64px;border-radius:9999px;object-fit:cover;background:#1C1714;animation:astra-counter 1.4s linear infinite;}
+.astra-title{font-size:18px;font-weight:700;letter-spacing:-0.02em;color:#1C1714;}
+.astra-sub{font-size:12px;font-weight:600;color:#8A6216;margin-top:-8px;}
+.astra-bar{width:160px;height:4px;border-radius:9999px;background:rgba(28,23,20,0.08);overflow:hidden;position:relative;}
+.astra-bar-fill{position:absolute;inset:0;width:45%;border-radius:9999px;background:linear-gradient(90deg,#4285F4,#9B72CB,#D96570,#F2C96B);animation:astra-slide 1.2s ease-in-out infinite;}
+@keyframes astra-spin{to{transform:rotate(360deg);}}
+@keyframes astra-counter{to{transform:rotate(-360deg);}}
+@keyframes astra-slide{0%{transform:translateX(-110%);}100%{transform:translateX(240%);}}
+input[type=text]:focus,input:not([type]):focus,textarea:focus{outline:none !important;border:2px solid transparent !important;background-image:linear-gradient(#FFFFFF,#FFFFFF),linear-gradient(90deg,#4285F4,#9B72CB,#D96570,#F2C96B,#4285F4) !important;background-origin:border-box !important;background-clip:padding-box,border-box !important;background-size:100% 100%,250% 100% !important;animation:gemini-flow 3s linear infinite !important;box-shadow:0 6px 24px -4px rgba(66,133,244,0.22),0 2px 12px -2px rgba(217,101,112,0.16) !important;}
+@keyframes gemini-flow{0%{background-position:0 0,0% 50%;}100%{background-position:0 0,250% 50%;}}
+
+body{background-image:radial-gradient(at 8% 8%,rgba(242,201,107,0.16) 0px,transparent 45%),radial-gradient(at 92% 88%,rgba(66,133,244,0.09) 0px,transparent 45%);background-attachment:fixed;}
+.rounded-2xl{border-radius:24px !important;transition:transform 220ms cubic-bezier(0.2,0,0,1),box-shadow 240ms ease,border-color 240ms ease,background 280ms ease;}
+.rounded-2xl:hover{box-shadow:0 10px 28px -10px rgba(28,23,20,0.12);}
+button.rounded-lg,a.rounded-lg{border-radius:9999px !important;}
+.m3-long-press{background:linear-gradient(120deg,#FEF3C7,#DBEAFE,#FCE7F3,#FEF3C7) !important;background-size:250% 250% !important;animation:gemini-flow 1.8s ease infinite !important;color:#1C1714 !important;border-color:#9B72CB !important;box-shadow:0 0 0 4px rgba(155,114,203,0.25),0 14px 30px -8px rgba(66,133,244,0.32) !important;transform:scale(0.975) !important;}
+
+aside{background:linear-gradient(180deg,#FFFDF9 0%,#FAF4E8 100%) !important;}
+img[src*=logo]{border-radius:14px !important;box-shadow:0 0 0 2px #F2C96B,0 6px 18px -4px rgba(212,155,42,0.45) !important;transition:transform 260ms cubic-bezier(0.2,0,0,1),box-shadow 260ms ease !important;}
+img[src*=logo]:hover{transform:rotate(-5deg) scale(1.07) !important;box-shadow:0 0 0 3px #4285F4,0 10px 24px -4px rgba(155,114,203,0.45) !important;}
+.rounded-xl{border-radius:20px !important;transition:transform 200ms cubic-bezier(0.2,0,0,1),box-shadow 220ms ease,border-color 220ms ease;}
+.rounded-md,.rounded{border-radius:12px !important;}
+button.rounded-xl,button.rounded-md,button.rounded,span.rounded{border-radius:9999px !important;}
+input:not([type=checkbox]):not([type=radio]),select,textarea{border-radius:16px !important;background-color:#FFFDF9;border-color:rgba(28,23,20,0.14);transition:border-color 200ms ease,box-shadow 220ms ease,background-color 200ms ease;}
+
+aside{transition:width 260ms cubic-bezier(0.2,0,0,1) !important;}
+aside[data-collapsed=true]{width:76px !important;}
+aside[data-collapsed=true] img[src*=logo]+div{display:none !important;}
+aside[data-collapsed=true] nav a{justify-content:center !important;font-size:0 !important;padding-left:0 !important;padding-right:0 !important;}
+aside[data-collapsed=true] nav a svg{width:20px !important;height:20px !important;}
+
+aside[data-collapsed=true] img[src*=logo]{display:none !important;}
+aside[data-collapsed=true] button[title="Toggle sidebar"]{right:50% !important;transform:translateX(50%) !important;}

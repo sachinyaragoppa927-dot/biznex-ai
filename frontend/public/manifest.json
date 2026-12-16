@@ -1,0 +1,12 @@
+{
+  "name": "BIZNEX AI by Astra",
+  "short_name": "BIZNEX AI",
+  "description": "AI-powered business management, billing, and inventory by Astra.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF8F5",
+  "theme_color": "#1C1714",
+  "icons": [
+    { "src": "/logo.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
