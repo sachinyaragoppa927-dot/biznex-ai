@@ -1,6 +1,7 @@
 import re
 from datetime import timedelta
 import json
+import difflib
 import math
 import requests
 
@@ -171,6 +172,24 @@ def tool_get_sales_summary(business: Business, include_profit: bool) -> dict:
     }
 
 
+def tool_get_product_catalog(business: Business) -> list[dict]:
+    stock_map = {
+        s.product_id: s.quantity
+        for s in StockItem.objects.filter(business=business, product__status=Product.STATUS_ACTIVE)
+    }
+    products = Product.objects.filter(business=business, status=Product.STATUS_ACTIVE).order_by("name")
+    return [
+        {
+            "product": p.name,
+            "sku": p.sku,
+            "selling_price": float(getattr(p, "selling_price", getattr(p, "price", 0)) or 0),
+            "unit": p.unit,
+            "quantity": int(stock_map.get(p.id, 0)),
+        }
+        for p in products
+    ]
+
+
 def tool_get_low_stock_items(business: Business) -> list[dict]:
     qs = StockItem.objects.filter(
         business=business,
@@ -251,8 +270,13 @@ def _call_glm(system_prompt: str, user_prompt: str) -> str:
 
 def _call_bedrock(system_prompt: str, user_prompt: str) -> str:
     import boto3
+    from botocore.config import Config
 
-    client = boto3.client("bedrock-runtime", region_name=settings.AWS_REGION)
+    client = boto3.client(
+        "bedrock-runtime",
+        region_name=settings.AWS_REGION,
+        config=Config(connect_timeout=4, read_timeout=10, retries={"max_attempts": 1}),
+    )
     resp = client.converse(
         modelId=settings.BEDROCK_MODEL_ID,
         system=[{"text": system_prompt}],
@@ -263,8 +287,41 @@ def _call_bedrock(system_prompt: str, user_prompt: str) -> str:
     return "".join(b.get("text", "") for b in blocks).strip()
 
 
+def _match_products_from_query(question: str, catalog: list[dict]) -> list[dict]:
+    stop = {"what", "is", "the", "price", "rate", "cost", "mrp", "tell", "me", "of", "for", "how", "much", "in", "stock", "available", "check", "give", "show"}
+    q_tokens = [t for t in re.findall(r"[a-z0-9]+", question.lower()) if t not in stop and len(t) >= 2]
+    if not q_tokens or not catalog:
+        return []
+    scored = []
+    for item in catalog:
+        p_tokens = re.findall(r"[a-z0-9]+", f"{item['product']} {item['sku']}".lower())
+        score = 0.0
+        for qt in q_tokens:
+            if qt in p_tokens:
+                score += 2.0
+            else:
+                best_ratio = max((difflib.SequenceMatcher(None, qt, pt).ratio() for pt in p_tokens), default=0.0)
+                if best_ratio >= 0.68:
+                    score += best_ratio
+        if score >= 1.35:
+            scored.append((score, item))
+    scored.sort(key=lambda x: x[0], reverse=True)
+    return [item for _, item in scored[:4]]
+
+
 def _grounded_local_answer(question: str, context_data: dict, include_profit: bool) -> str:
     q = question.lower()
+    catalog = context_data.get("product_catalog", [])
+    matched_products = _match_products_from_query(question, catalog)
+    if matched_products:
+        lines = [
+            f"- {p['product']} ({p['sku']}): ₹{p['selling_price']:,.2f} / {p['unit']} (In stock: {p['quantity']} {p['unit']})"
+            for p in matched_products
+        ]
+        return "Here are the matching product details from your inventory:\n" + "\\n".join(lines)
+    if any(k in q for k in ["price", "rate", "cost", "mrp"]):
+        return "I couldn't find a matching product in your active catalog. Please check the exact product name or SKU on the Inventory page."
+
     low_stock = context_data["low_stock_items"]
     top_products = context_data["top_products"]
     monthly = context_data["sales_summary"]["monthly"]
@@ -316,6 +373,7 @@ def answer_business_question(*, business: Business, user: User, question: str) -
         "low_stock_items": tool_get_low_stock_items(business),
         "top_products": tool_get_top_products(business),
         "customer_dues": tool_get_customer_dues(business),
+        "product_catalog": tool_get_product_catalog(business),
     }
 
     system_prompt = (
@@ -340,7 +398,8 @@ def answer_business_question(*, business: Business, user: User, question: str) -
         else:
             provider_used = "grounded-local"
             answer_text = _grounded_local_answer(question, tool_results, include_profit)
-    except Exception:
+    except Exception as exc:
+        print("[AI_ENGINE] Bedrock/LLM fallback reason:", repr(exc))
         provider_used = "grounded-local-fallback"
         answer_text = _grounded_local_answer(question, tool_results, include_profit)
 
