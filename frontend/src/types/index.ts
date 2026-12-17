@@ -109,6 +109,7 @@ export interface PurchaseItem {
 }
 
 export interface Purchase {
+  created_at?: string;
   id: number;
   supplier: number | null;
   supplier_name?: string;
