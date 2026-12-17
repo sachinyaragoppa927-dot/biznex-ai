@@ -338,7 +338,7 @@ def put_cloudwatch_metric(metric_name: str, value: float = 1.0, unit: str = "Cou
 
 def detect_product_labels(image_bytes: bytes, max_labels: int = 8) -> list[dict]:
     """Detect product labels from a photo using Amazon Rekognition."""
-    rek = boto3.client("rekognition", region_name=_region())
+    from botocore.config import Config as BotoConfig; rek = boto3.client("rekognition", region_name=_region(), config=BotoConfig(connect_timeout=5, read_timeout=12, retries={"max_attempts": 1}))
     resp = rek.detect_labels(
         Image={"Bytes": image_bytes},
         MaxLabels=max_labels,

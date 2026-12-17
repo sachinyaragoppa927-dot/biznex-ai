@@ -580,7 +580,7 @@ class SendInvoiceEmailView(APIView):
             msg_id = send_invoice_email(
                 to_email=to_email,
                 invoice_no=sale.invoice_no,
-                total=f"{sale.total_amount:.2f}",
+                total=f"{sale.total:.2f}",
                 customer_name=sale.customer.name if sale.customer else "Walk-in Customer",
                 sale_status=sale.status,
                 business_name=sale.business.name,
