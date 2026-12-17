@@ -32,17 +32,42 @@ export default function RekognitionTagButton({ categories, onSelectCategory }: P
 
   useEffect(() => () => stopCam(), []);
 
+  const compressImage = (blob: Blob): Promise<Blob> =>
+    new Promise((resolve) => {
+      const img = new Image();
+      const url = URL.createObjectURL(blob);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const maxSide = 640;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return resolve(blob);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((out) => resolve(out || blob), "image/jpeg", 0.75);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(blob);
+      };
+      img.src = url;
+    });
+
   const uploadBlob = async (blob: Blob, filename = "product.jpg") => {
     setBusy(true);
     setErr(null);
     try {
       const session = getStoredSession();
+      const smallBlob = await compressImage(blob);
       const form = new FormData();
-      form.append("image", blob, filename);
-      const res = await fetch(`${API_BASE}/inventory/detect-labels`, {
+      form.append("image", smallBlob, "product.jpg");
+      const res = await fetch(`${getApiBase()}/inventory/detect-labels`, {
         method: "POST",
         headers: session?.access ? { Authorization: `Bearer ${session.access}` } : {},
         body: form,
+        signal: AbortSignal.timeout(20000),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || data?.detail || "Rekognition failed");
