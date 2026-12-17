@@ -251,6 +251,7 @@ class PurchaseSerializer(serializers.ModelSerializer):
             "total",
             "status",
             "received_at",
+            "created_at",
             "items",
         ]
 

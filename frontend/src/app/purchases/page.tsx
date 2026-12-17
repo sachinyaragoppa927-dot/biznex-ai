@@ -235,7 +235,7 @@ export default function PurchasesPage() {
                   {po.reference_no}{" "}
                   <span className="ml-2 font-sans text-xs font-medium text-slate-500">
                     {po.supplier_name || "Direct Supplier"}
-                    {po.created_at ? ` · ${new Date(po.created_at).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}
+                    {(po.received_at || po.created_at) ? ` · ${new Date((po.received_at || po.created_at) as string).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}
                   </span>
                 </p>
                 <p className="mt-1 text-xs text-slate-600">
