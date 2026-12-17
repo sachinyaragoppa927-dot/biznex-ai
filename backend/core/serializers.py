@@ -140,7 +140,6 @@ class StockMovementSerializer(serializers.ModelSerializer):
             "reason",
             "reference",
             "created_by_username",
-            "created_at",
         ]
 
 
@@ -201,7 +200,6 @@ class SaleSerializer(serializers.ModelSerializer):
             "total",
             "payment_mode",
             "status",
-            "created_at",
             "items",
         ]
 
@@ -251,7 +249,6 @@ class PurchaseSerializer(serializers.ModelSerializer):
             "total",
             "status",
             "received_at",
-            "created_at",
             "items",
         ]
 
