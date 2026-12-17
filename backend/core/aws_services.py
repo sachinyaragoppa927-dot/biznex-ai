@@ -224,18 +224,41 @@ def extract_bill_with_textract(image_bytes: bytes) -> dict:
 
 
 def translate_text(text: str, target_lang: str = "hi") -> str:
-    """Translate text using Amazon Translate (auto-detect source language)."""
+    """Translate text using Amazon Translate, falling back to Amazon Bedrock if SCP-blocked."""
     import boto3
+    from botocore.config import Config as BotoConfig
     from django.conf import settings
 
     region = getattr(settings, "AWS_REGION", "ap-southeast-2")
-    client = boto3.client("translate", region_name=region)
-    resp = client.translate_text(
-        Text=text[:4500],
-        SourceLanguageCode="auto",
-        TargetLanguageCode=target_lang,
-    )
-    return resp.get("TranslatedText", text)
+    cfg = BotoConfig(connect_timeout=4, read_timeout=12, retries={"max_attempts": 1})
+    try:
+        client = boto3.client("translate", region_name=region, config=cfg)
+        resp = client.translate_text(
+            Text=text[:4500],
+            SourceLanguageCode="auto",
+            TargetLanguageCode=target_lang,
+        )
+        return resp.get("TranslatedText", text)
+    except Exception:
+        lang_names = {
+            "kn": "Kannada",
+            "hi": "Hindi",
+            "ta": "Tamil",
+            "te": "Telugu",
+            "mr": "Marathi",
+            "en": "English",
+        }
+        lang_label = lang_names.get(target_lang, target_lang)
+        model_id = getattr(settings, "BEDROCK_MODEL_ID", "amazon.nova-lite-v1:0")
+        bedrock = boto3.client("bedrock-runtime", region_name=region, config=cfg)
+        br = bedrock.converse(
+            modelId=model_id,
+            system=[{"text": f"Translate the user text accurately into {lang_label}. Return ONLY the translated text."}],
+            messages=[{"role": "user", "content": [{"text": text[:4500]}]}],
+            inferenceConfig={"maxTokens": 600, "temperature": 0.1},
+        )
+        blocks = br["output"]["message"]["content"]
+        return "".join(b.get("text", "") for b in blocks).strip()
 
 
 def send_invoice_email(to_email: str, invoice_no: str, total: str, customer_name: str, sale_status: str, business_name: str) -> str:
