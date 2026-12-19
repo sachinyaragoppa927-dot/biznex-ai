@@ -185,42 +185,108 @@ def get_cloud_status() -> dict:
 
 
 def extract_bill_with_textract(image_bytes: bytes) -> dict:
-    """Use Amazon Textract AnalyzeExpense to extract supplier bill line items."""
+    """Use Amazon Textract AnalyzeExpense, falling back to Bedrock Nova Lite vision."""
+    import io
+    import json
+    import logging
+    import re
     import boto3
+    from botocore.config import Config as BotoConfig
     from django.conf import settings
 
+    logger = logging.getLogger(__name__)
     region = getattr(settings, "AWS_REGION", "ap-southeast-2")
-    client = boto3.client("textract", region_name=region)
-    resp = client.analyze_expense(Document={"Bytes": image_bytes})
-    lines = []
-    vendor = ""
-    for doc in resp.get("ExpenseDocuments", []):
-        for sf in doc.get("SummaryFields", []):
-            t = sf.get("Type", {}).get("Text", "")
-            v = sf.get("ValueDetection", {}).get("Text", "")
-            if t in ("VENDOR_NAME", "NAME") and v and not vendor:
-                vendor = v
-        for grp in doc.get("LineItemGroups", []):
-            for item in grp.get("LineItems", []):
-                row = {"item": "", "quantity": 1, "price": 0.0}
-                for f in item.get("LineItemExpenseFields", []):
-                    ft = f.get("Type", {}).get("Text", "")
-                    fv = f.get("ValueDetection", {}).get("Text", "")
-                    if ft == "ITEM" and fv:
-                        row["item"] = fv
-                    elif ft == "QUANTITY" and fv:
-                        try:
-                            row["quantity"] = max(1, int(float("".join(c for c in fv if c.isdigit() or c == ".") or 1)))
-                        except Exception:
-                            pass
-                    elif ft in ("PRICE", "UNIT_PRICE") and fv:
-                        try:
-                            row["price"] = float("".join(c for c in fv if c.isdigit() or c == ".") or 0)
-                        except Exception:
-                            pass
-                if row["item"]:
-                    lines.append(row)
-    return {"vendor": vendor, "lines": lines}
+    cfg = BotoConfig(connect_timeout=5, read_timeout=15, retries={"max_attempts": 1})
+
+    # Shrink oversized phone photos so Textract/Bedrock stay fast and under 5 MB
+    img_bytes = image_bytes
+    img_format = "jpeg"
+    try:
+        from PIL import Image
+        im = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        if max(im.size) > 1024:
+            im.thumbnail((1024, 1024))
+        buf = io.BytesIO()
+        im.save(buf, format="JPEG", quality=85)
+        img_bytes = buf.getvalue()
+    except Exception as exc:
+        logger.warning("PIL resize skipped: %s", exc)
+        if image_bytes.startswith(b"\x89PNG"):
+            img_format = "png"
+
+    # 1) Try Amazon Textract AnalyzeExpense first
+    try:
+        client = boto3.client("textract", region_name=region, config=cfg)
+        resp = client.analyze_expense(Document={"Bytes": img_bytes})
+        lines = []
+        vendor = ""
+        for doc in resp.get("ExpenseDocuments", []):
+            for sf in doc.get("SummaryFields", []):
+                t = sf.get("Type", {}).get("Text", "")
+                v = sf.get("ValueDetection", {}).get("Text", "")
+                if t in ("VENDOR_NAME", "NAME") and v and not vendor:
+                    vendor = v
+            for grp in doc.get("LineItemGroups", []):
+                for item in grp.get("LineItems", []):
+                    row = {"item": "", "quantity": 1, "price": 0.0}
+                    for f in item.get("LineItemExpenseFields", []):
+                        ft = f.get("Type", {}).get("Text", "")
+                        fv = f.get("ValueDetection", {}).get("Text", "")
+                        if ft == "ITEM" and fv:
+                            row["item"] = fv
+                        elif ft == "QUANTITY" and fv:
+                            try:
+                                row["quantity"] = max(1, int(float("".join(c for c in fv if c.isdigit() or c == ".") or 1)))
+                            except Exception:
+                                pass
+                        elif ft in ("PRICE", "UNIT_PRICE") and fv:
+                            try:
+                                row["price"] = float("".join(c for c in fv if c.isdigit() or c == ".") or 0)
+                            except Exception:
+                                pass
+                    if row["item"]:
+                        lines.append(row)
+        if vendor or lines:
+            return {"vendor": vendor, "lines": lines}
+    except Exception as exc:
+        logger.warning("Textract failed, falling back to Bedrock vision: %s", exc)
+
+    # 2) Fallback: Amazon Bedrock Nova Lite vision
+    model_id = getattr(settings, "BEDROCK_MODEL_ID", "amazon.nova-lite-v1:0") or "amazon.nova-lite-v1:0"
+    bedrock = boto3.client("bedrock-runtime", region_name=region, config=cfg)
+    prompt = (
+        "Read this supplier invoice image and return ONLY valid JSON with no markdown or extra text: "
+        '{"vendor": "<supplier name>", "lines": [{"item": "<product name>", "quantity": <int>, "price": <unit price number>}]}.'
+    )
+    bresp = bedrock.converse(
+        modelId=model_id,
+        messages=[{
+            "role": "user",
+            "content": [
+                {"image": {"format": img_format, "source": {"bytes": img_bytes}}},
+                {"text": prompt},
+            ],
+        }],
+        inferenceConfig={"maxTokens": 600, "temperature": 0.0},
+    )
+    raw = bresp["output"]["message"]["content"][0]["text"].strip()
+    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE).strip()
+    data = json.loads(raw)
+    clean_lines = []
+    for r in data.get("lines", []):
+        name = str(r.get("item", "")).strip()
+        if not name:
+            continue
+        try:
+            qty = max(1, int(float(r.get("quantity", 1) or 1)))
+        except Exception:
+            qty = 1
+        try:
+            price = float(r.get("price", 0) or 0)
+        except Exception:
+            price = 0.0
+        clean_lines.append({"item": name, "quantity": qty, "price": price})
+    return {"vendor": str(data.get("vendor", "")).strip(), "lines": clean_lines}
 
 
 def translate_text(text: str, target_lang: str = "hi") -> str:
