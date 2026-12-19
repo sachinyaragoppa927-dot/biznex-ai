@@ -1,107 +1,95 @@
-# BIZNEX AI by Astra
+BIZNEX AI by Astra
 
-**AI-Powered Multi-Tenant Retail & Inventory OS for Indian Kirana & MSME Stores**
+AI-powered retail operations, GST billing, inventory ledger, and multilingual business assistant built for Indian kirana stores and SMBs.
 
-BIZNEX AI replaces error-prone paper registers and disconnected billing tools with an atomic, voice-enabled, multi-tenant retail platform powered by **9 live AWS services** (plus **AWS Amplify** hosting).
+Live Demo
 
----
+Web App (AWS Amplify): https://main.d3148pan3m70y7.amplifyapp.com
 
-## Core Architecture & Engineering Guarantees
+Backend API (Render): https://biznex-ai-foip.onrender.com/api/v1
 
-- **Multi-Tenant Isolation:** Every query, ledger entry, and AI tool call is strictly scoped by `business_id`.
-- **3-Role RBAC:** Enforced permissions for `OWNER`, `MANAGER`, and `STAFF`.
-- **Atomic Checkout & Stock Integrity:** Sales and purchases use `transaction.atomic()` + `select_for_update()` with strict no-negative-stock enforcement.
-- **Append-Only Stock Ledger:** Every inventory change is recorded in an immutable `stock_movements` ledger.
-- **Safe AI Tool-Calling:** Amazon Bedrock (`amazon.nova-lite-v1:0`) queries structured business tools—never exposing raw SQL to the LLM.
+Demo Logins (password for all: Password123!):
 
----
+Owner: owner_demo
 
-## System Architecture
+Manager: manager_demo
 
-```mermaid
-flowchart LR
-    User["Shopkeeper / Staff (Next.js + Tailwind)"] -->|JWT / OAuth2| Cognito["Amazon Cognito"]
-    User -->|REST API| Django["Django REST Backend"]
-    User -->|Camera Scan| Barcode["html5-qrcode Scanner"]
-    User -->|Mic Input| WebSpeech["Web Speech API (en/hi/kn/ta)"]
+Staff: staff_demo
 
-    Django -->|Atomic Ledger| DB[("PostgreSQL / SQLite")]
-    Django -->|AI Insights| Bedrock["Amazon Bedrock (Nova Lite)"]
-    Django -->|Bill OCR| Textract["Amazon Textract"]
-    Django -->|Regional UI| Translate["Amazon Translate (6 Languages)"]
-    Django -->|Voice Readback| Polly["Amazon Polly (Kajal / Aditi)"]
-    Django -->|Invoice Emails| SES["Amazon SES"]
-    Django -->|Low-Stock Alerts| SNS["Amazon SNS"]
-    Django -->|PDF & Media| S3["Amazon S3"]
-    Django -->|Audit Trail| DynamoDB["Amazon DynamoDB"]
-```
+Note: The free-tier backend spins down after 15 minutes of inactivity. The first load after a break may take ~30–60 seconds.
 
----
+What It Solves
 
-## 9 Live AWS Services (`ap-southeast-2`)
+Small Indian retail shops lose revenue to stockouts, manual billing errors, uncollected customer credit (udhaar), and messy paper supplier invoices. BIZNEX AI combines a multi-tenant inventory ledger with practical AWS AI automation so shopkeepers can bill faster, scan bills and products with a phone camera, and query their shop data in plain language.
 
-| AWS Service | Role in BIZNEX AI |
-| :--- | :--- |
-| **Amazon Bedrock** | Powers **Astra AI Insights** (`amazon.nova-lite-v1:0`) with controlled tool-calling over live sales & stock data |
-| **Amazon Textract** | Scans supplier bill photos (`AnalyzeExpense`) on `/purchases` to auto-fill line items & totals |
-| **Amazon Translate** | Translates AI insights into 6 Indian languages (`English`, `Kannada`, `Hindi`, `Tamil`, `Telugu`, `Marathi`) |
-| **Amazon Polly** | Reads AI summaries aloud using Indian voices (`Kajal` Neural / `Aditi` Standard) |
-| **Amazon SES** | Emails customer invoices directly from `/billing` |
-| **Amazon SNS** | Sends real-time low-stock alerts to store owners |
-| **Amazon S3** | Stores generated invoice PDFs, CSV exports, and bill uploads |
-| **Amazon DynamoDB** | Stores the immutable `biznex_audit_log` for sensitive operations |
-| **Amazon Cognito** | Managed OAuth2/OIDC sign-in (`Sign in with Amazon Cognito`) |
+Core Architecture & Engineering Invariants
 
-*Frontend deployment configured for **AWS Amplify Hosting** via `amplify.yml`.*
+Multi-Tenant Isolation: Every database query is strictly scoped to business_id.
 
----
+3-Role RBAC: OWNER, MANAGER, and STAFF access controls.
 
-## Key Features
+Append-Only Inventory Ledger: Immutable stock_movements history with strict no-negative-stock enforcement.
 
-- **Fast Billing & Camera Barcode Scanner (`/billing`):** Scan product barcodes using any laptop/phone camera (`html5-qrcode`), generate atomic bills, and email invoices via Amazon SES.
-- **Smart Purchases & Bill OCR (`/purchases`):** Upload supplier bills and extract items automatically with Amazon Textract.
-- **AI Business Copilot (`/ai`):** Ask questions by typing or speaking (`en-IN`, `hi-IN`, `kn-IN`, `ta-IN`), translate answers into regional languages, and listen via Amazon Polly.
-- **Cloud Health Dashboard (`/settings`):** Live status monitor for all 9 connected AWS services.
+Atomic Transactions: All sales and purchase receipts run inside transaction.atomic() with select_for_update() row locking.
 
----
+Controlled AI Tool-Calling: Natural-language queries call safe, scoped Python tools against live shop data—zero raw SQL generation.
 
-## Local Setup
+AWS Services Used
 
-### 1. Backend (Django)
+AWS Amplify — Static hosting & CI/CD for the Next.js 14 PWA frontend (out/ export).
 
-```bash
+Amazon Cognito — User pool authentication & hosted login callback flow.
+
+Amazon Bedrock (amazon.nova-lite-v1:0) — Business assistant tool-calling, multilingual translation fallback, and vision-based supplier invoice parsing fallback.
+
+Amazon Textract (AnalyzeExpense) — Extracts supplier name, line items, quantities, and prices from wholesale tax invoices.
+
+Amazon Rekognition (DetectLabels) — Auto-tags uploaded product photos for faster inventory cataloging.
+
+Amazon Translate — Regional Indian language translation (en, hi, kn, ta, te, mr) with automatic Bedrock fallback when restricted by org SCP.
+
+Amazon Polly — Voice synthesis (Kajal / Aditi) for spoken AI responses.
+
+Amazon SES — Sends customer invoices and udhaar payment reminder emails.
+
+Amazon SNS — Low-stock alert notifications.
+
+Amazon S3 — Stores exported reports and uploaded assets.
+
+Amazon DynamoDB — Audit logging (biznex_audit_log).
+
+Amazon CloudWatch — Custom application metrics (BIZNEX/AI).
+
+Real-world workaround note: On the student AWS account, an Organization SCP explicitly denies translate:TranslateText and Amazon Transcribe. BIZNEX AI automatically falls back to Amazon Bedrock Nova Lite for regional translation and uses the browser Web Speech API for voice input.
+
+Tech Stack
+
+Frontend: Next.js 14, React, TypeScript, Tailwind CSS (static export PWA)
+
+Backend: Django, Django REST Framework, SimpleJWT, Gunicorn, Boto3
+
+AI / Data: Amazon Bedrock, Textract, Rekognition, Translate, Polly, Pandas, ReportLab, OpenPyXL, Pillow
+
+Local Setup
+
+Backend
+
 cd backend
-python -m venv .venv
-# Windows: .venv\Scripts\activate | Mac/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py test
+python manage.py seed_demo_data
 python manage.py runserver
-```
 
-### 2. Frontend (Next.js)
 
-```bash
+Frontend
+
 cd frontend
 npm install
 npm run dev
-```
 
-Open `http://localhost:3000`.
 
-### Demo Accounts
+Configure AWS credentials (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, BEDROCK_MODEL_ID, S3_BUCKET_NAME, SES_SENDER_EMAIL) in backend .env and NEXT_PUBLIC_API_URL in frontend .env.local.
 
-| Role | Username | Password |
-| :--- | :--- | :--- |
-| **Owner** | `owner_demo` | `Password123!` |
-| **Manager** | `manager_demo` | `Password123!` |
-| **Staff** | `staff_demo` | `Password123!` |
+Built By
 
----
-
-## 2.5-Minute Demo Flow
-
-1. **Login (`/settings`):** Sign in with `owner_demo` or **Amazon Cognito** and show all **9 green AWS service cards**.
-2. **Billing (`/billing`):** Open **Scan Barcode (Camera)**, complete an atomic checkout, and send the invoice email via **Amazon SES**.
-3. **Purchases (`/purchases`):** Upload a supplier bill image and extract items with **Amazon Textract**.
-4. **AI Insights (`/ai`):** Ask a business question using **Voice Input**, translate the insight into **Kannada/Hindi** with **Amazon Translate**, and play the audio with **Amazon Polly**.
+Sachin Yaragoppa (@sachinyaragoppa927-dot)
