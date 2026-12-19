@@ -467,7 +467,8 @@ def scan_supplier_bill_image(*, business: Business, image_bytes: bytes, content_
     products = list(Product.objects.filter(business=business, status=Product.STATUS_ACTIVE))
     catalog = [{"product_id": p.id, "name": p.name, "sku": p.sku, "purchase_price": float(p.purchase_price)} for p in products]
     fmt = "png" if "png" in content_type.lower() else "jpeg"
-    provider_used, extracted = "local-demo-scanner", []
+    provider_used, extracted_items = "local-demo-scanner", []
+    extracted = extracted_items
 
     try:
         from core.aws_services import extract_bill_with_textract
