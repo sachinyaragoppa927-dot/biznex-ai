@@ -10,7 +10,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from core.ai_engine import answer_business_question, generate_demand_forecasts, parse_voice_order_text, scan_supplier_bill_image
+from core.ai_engine import (
+    answer_business_question,
+    generate_category_forecasts,
+    generate_demand_forecasts,
+    parse_voice_order_text,
+    scan_supplier_bill_image,
+)
 from core.exports import build_invoice_pdf, build_summary_excel, build_summary_pdf, maybe_store_export
 from core.models import (
     Business,
@@ -428,7 +434,17 @@ class AiForecastView(APIView):
         horizon = int(request.query_params.get("horizon_days", 7))
         horizon = max(1, min(30, horizon))
         forecasts = generate_demand_forecasts(request.user.business, horizon_days=horizon)
-        return Response({"horizon_days": horizon, "forecasts": forecasts})
+        category_forecasts = generate_category_forecasts(
+            request.user.business, horizon_days=horizon
+        )
+        return Response(
+            {
+                "horizon_days": horizon,
+                "forecasts": forecasts,
+                "category_forecasts": category_forecasts,
+                "top_predicted_category": category_forecasts[0] if category_forecasts else None,
+            }
+        )
 
 
 class AiAssistantView(APIView):
