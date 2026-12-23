@@ -155,6 +155,55 @@ def generate_demand_forecasts(business: Business, horizon_days: int = 7) -> list
     return results
 
 
+def generate_category_forecasts(business: Business, product_forecasts: list[dict]) -> list[dict]:
+    """Aggregate product-level Ridge forecasts by category to show which stock type to prioritize."""
+    product_ids = [r["product_id"] for r in product_forecasts]
+    cat_map = {
+        p.id: (p.category.name if p.category else "Uncategorized")
+        for p in Product.objects.filter(business=business, id__in=product_ids).select_related("category")
+    }
+    grouped: dict[str, dict] = {}
+    total_predicted = 0.0
+    for row in product_forecasts:
+        cat_name = cat_map.get(row["product_id"], "Uncategorized")
+        pred = float(row.get("predicted_demand") or 0.0)
+        reorder = int(row.get("reorder_qty") or 0)
+        total_predicted += pred
+        entry = grouped.setdefault(
+            cat_name,
+            {
+                "category": cat_name,
+                "predicted_demand": 0.0,
+                "total_reorder_qty": 0,
+                "product_count": 0,
+                "top_product": row["product_name"],
+                "_top_pred": -1.0,
+            },
+        )
+        entry["predicted_demand"] += pred
+        entry["total_reorder_qty"] += reorder
+        entry["product_count"] += 1
+        if pred > entry["_top_pred"]:
+            entry["_top_pred"] = pred
+            entry["top_product"] = row["product_name"]
+
+    output = []
+    for entry in grouped.values():
+        share = round((entry["predicted_demand"] / total_predicted) * 100, 1) if total_predicted > 0 else 0.0
+        output.append(
+            {
+                "category": entry["category"],
+                "predicted_demand": round(entry["predicted_demand"], 2),
+                "demand_share_percent": share,
+                "total_reorder_qty": entry["total_reorder_qty"],
+                "product_count": entry["product_count"],
+                "top_product": entry["top_product"],
+            }
+        )
+    output.sort(key=lambda r: r["predicted_demand"], reverse=True)
+    return output
+
+
 # --- Controlled, business_id-scoped backend tool functions for the AI Assistant ---
 
 
@@ -221,6 +270,24 @@ def tool_get_top_products(business: Business, days: int = 30) -> list[dict]:
         {
             "product": r["product__name"],
             "sku": r["product__sku"],
+            "units_sold": int(r["units_sold"] or 0),
+            "revenue": float(r["revenue"] or 0),
+        }
+        for r in rows
+    ]
+
+
+def tool_get_top_categories(business: Business, days: int = 30) -> list[dict]:
+    since = timezone.now() - timedelta(days=days)
+    rows = (
+        SaleItem.objects.filter(sale__business=business, sale__created_at__gte=since)
+        .values("product__category__name")
+        .annotate(units_sold=Sum("quantity"), revenue=Sum("line_total"))
+        .order_by("-units_sold", "-revenue")
+    )
+    return [
+        {
+            "category": r["product__category__name"] or "Uncategorized",
             "units_sold": int(r["units_sold"] or 0),
             "revenue": float(r["revenue"] or 0),
         }
@@ -318,15 +385,25 @@ def _grounded_local_answer(question: str, context_data: dict, include_profit: bo
             f"- {p['product']} ({p['sku']}): ₹{p['selling_price']:,.2f} / {p['unit']} (In stock: {p['quantity']} {p['unit']})"
             for p in matched_products
         ]
-        return "Here are the matching product details from your inventory:\n" + "\\n".join(lines)
+        return "Here are the matching product details from your inventory:\n" + "\n".join(lines)
     if any(k in q for k in ["price", "rate", "cost", "mrp"]):
         return "I couldn't find a matching product in your active catalog. Please check the exact product name or SKU on the Inventory page."
 
     low_stock = context_data["low_stock_items"]
     top_products = context_data["top_products"]
+    top_categories = context_data.get("top_categories", [])
     monthly = context_data["sales_summary"]["monthly"]
     weekly = context_data["sales_summary"]["weekly"]
     dues = context_data["customer_dues"]
+
+    if any(k in q for k in ["category", "categories", "type of stock", "snack", "food"]):
+        if not top_categories:
+            return "No category sales have been recorded in the last 30 days yet."
+        lines = [
+            f"- {c['category']}: {c['units_sold']} units (₹{c['revenue']:,.2f})"
+            for c in top_categories[:5]
+        ]
+        return "Top-selling categories over the last 30 days:\n" + "\n".join(lines)
 
     if any(k in q for k in ["low", "run out", "reorder", "stock"]):
         if not low_stock:
@@ -372,6 +449,7 @@ def answer_business_question(*, business: Business, user: User, question: str) -
         "sales_summary": tool_get_sales_summary(business, include_profit=include_profit),
         "low_stock_items": tool_get_low_stock_items(business),
         "top_products": tool_get_top_products(business),
+        "top_categories": tool_get_top_categories(business),
         "customer_dues": tool_get_customer_dues(business),
         "product_catalog": tool_get_product_catalog(business),
     }

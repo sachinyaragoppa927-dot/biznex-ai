@@ -64,6 +64,7 @@ def apply_stock_movement(
         reference=reference,
         created_by=created_by,
     )
+
     def _cloud_hooks():
         from core.aws_services import log_audit_to_dynamodb, publish_low_stock_alert
         log_audit_to_dynamodb(
@@ -82,6 +83,7 @@ def apply_stock_movement(
                 current_stock=new_quantity,
                 threshold=stock_item.low_stock_threshold,
             )
+
     transaction.on_commit(lambda: threading.Thread(target=_cloud_hooks, daemon=True).start())
     return stock_item
 
@@ -263,10 +265,58 @@ def compute_business_summary(
     total_revenue = sales_qs.aggregate(v=Sum("total"))["v"] or Decimal("0.00")
     sales_count = sales_qs.count()
 
+    sale_items_qs = SaleItem.objects.filter(sale__in=sales_qs).select_related(
+        "product", "product__category"
+    )
+
+    # Top-selling products (which stock is selling more)
+    top_product_rows = (
+        sale_items_qs.values(
+            "product_id",
+            "product__name",
+            "product__sku",
+            "product__category__name",
+        )
+        .annotate(
+            units_sold=Sum("quantity"),
+            revenue=Sum("line_total"),
+        )
+        .order_by("-units_sold", "-revenue")[:10]
+    )
+    top_selling_products = [
+        {
+            "product_id": row["product_id"],
+            "name": row["product__name"],
+            "sku": row["product__sku"],
+            "category": row["product__category__name"] or "Uncategorized",
+            "units_sold": int(row["units_sold"] or 0),
+            "revenue": float(row["revenue"] or Decimal("0.00")),
+        }
+        for row in top_product_rows
+    ]
+
+    # Top-selling categories (ranked #1, #2, ...)
+    top_cat_rows = (
+        sale_items_qs.values("product__category__name")
+        .annotate(
+            units_sold=Sum("quantity"),
+            revenue=Sum("line_total"),
+        )
+        .order_by("-units_sold", "-revenue")[:10]
+    )
+    top_selling_categories = [
+        {
+            "category": row["product__category__name"] or "Uncategorized",
+            "units_sold": int(row["units_sold"] or 0),
+            "revenue": float(row["revenue"] or Decimal("0.00")),
+        }
+        for row in top_cat_rows
+    ]
+
     # Compute COGS & Gross Profit for Owner/Manager only
     cogs = Decimal("0.00")
     if include_profit:
-        for si in SaleItem.objects.filter(sale__in=sales_qs).select_related("product"):
+        for si in sale_items_qs:
             cogs += si.product.purchase_price * si.quantity
 
     low_stock_qs = StockItem.objects.filter(
@@ -327,6 +377,11 @@ def compute_business_summary(
         "low_stock_items": low_stock_items,
         "dead_stock_count": len(dead_stock),
         "dead_stock_items": dead_stock[:10],
+        "top_product": top_selling_products[0] if top_selling_products else None,
+        "top_selling_products": top_selling_products,
+        "top_category": top_selling_categories[0] if top_selling_categories else None,
+        "next_category": top_selling_categories[1] if len(top_selling_categories) > 1 else None,
+        "top_selling_categories": top_selling_categories,
     }
 
     if include_profit:
