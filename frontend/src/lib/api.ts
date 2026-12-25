@@ -134,7 +134,7 @@ export const getReportSummary = (range: "daily" | "weekly" | "monthly" = "monthl
   apiFetch<BusinessSummary>(`/reports/summary?range=${range}`);
 
 export const getForecasts = (horizonDays = 7) =>
-  apiFetch<{ horizon_days: number; forecasts: ForecastItem[] }>(
+  apiFetch<{ horizon_days: number; forecasts: ForecastItem[]; category_forecasts?: import("@/types").CategoryForecastItem[]; top_predicted_category?: import("@/types").CategoryForecastItem | null }>(
     `/ai/forecast?horizon_days=${horizonDays}`
   );
 

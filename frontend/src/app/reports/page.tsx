@@ -8,7 +8,7 @@ const fmt = (n: number) =>
   n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function ReportsPage() {
-  const [range, setRange] = useState<"daily" | "weekly" | "monthly">("monthly");
+  const [range, setRange] = useState<"daily" | "weekly" | "monthly">("daily");
   const [summary, setSummary] = useState<BusinessSummary | null>(null);
   const [creditSales, setCreditSales] = useState<Sale[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,6 +40,14 @@ export default function ReportsPage() {
   const dues = summary?.customer_dues ?? 0;
   const maxBar = Math.max(rev, profit, cogs, dues, 1);
 
+  const topProducts = summary?.top_selling_products ?? [];
+  const topCategories = summary?.top_selling_categories ?? [];
+  const topProduct = summary?.top_product ?? topProducts[0] ?? null;
+  const topCategory = summary?.top_category ?? topCategories[0] ?? null;
+  const nextCategory = summary?.next_category ?? topCategories[1] ?? null;
+  const maxProdUnits = Math.max(...topProducts.map((p) => p.units_sold), 1);
+  const maxCatUnits = Math.max(...topCategories.map((c) => c.units_sold), 1);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -48,7 +56,7 @@ export default function ReportsPage() {
             Business Reports &amp; Exports
           </h1>
           <p className="text-sm text-slate-500">
-            Track daily, weekly, or monthly sales, profit, and pending udhaar—export to PDF or Excel.
+            Track daily, weekly, or monthly sales, top products, category rankings, profit, and pending udhaar.
           </p>
         </div>
 
@@ -137,6 +145,116 @@ export default function ReportsPage() {
               <p className="mt-1 text-2xl font-bold text-amber-800">₹{fmt(dues)}</p>
               <p className="text-xs text-amber-700">Udhaar (Pay Later) invoices</p>
             </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-indigo-700">
+                Top-Selling Product ({range})
+              </p>
+              {topProduct ? (
+                <>
+                  <p className="mt-1 text-lg font-bold text-slate-900">{topProduct.name}</p>
+                  <p className="text-xs text-slate-600">
+                    {topProduct.units_sold} units sold · ₹{fmt(topProduct.revenue)} · {topProduct.category}
+                  </p>
+                </>
+              ) : (
+                <p className="mt-1 text-xs text-slate-500">No sales recorded yet for this range.</p>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-teal-200 bg-teal-50/40 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-teal-700">
+                #1 Category Sold ({range})
+              </p>
+              {topCategory ? (
+                <>
+                  <p className="mt-1 text-lg font-bold text-slate-900">{topCategory.category}</p>
+                  <p className="text-xs text-slate-600">
+                    {topCategory.units_sold} units sold · ₹{fmt(topCategory.revenue)}
+                  </p>
+                </>
+              ) : (
+                <p className="mt-1 text-xs text-slate-500">No category sales yet for this range.</p>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-sky-200 bg-sky-50/40 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">
+                #2 Next Category ({range})
+              </p>
+              {nextCategory ? (
+                <>
+                  <p className="mt-1 text-lg font-bold text-slate-900">{nextCategory.category}</p>
+                  <p className="text-xs text-slate-600">
+                    {nextCategory.units_sold} units sold · ₹{fmt(nextCategory.revenue)}
+                  </p>
+                </>
+              ) : (
+                <p className="mt-1 text-xs text-slate-500">Sell from 2+ categories to see the runner-up.</p>
+              )}
+            </div>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
+              <h2 className="text-sm font-bold text-slate-900">Top-Selling Stock ({range})</h2>
+              {topProducts.length === 0 ? (
+                <p className="text-xs text-slate-500">No product sales recorded in this period.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {topProducts.slice(0, 6).map((p, idx) => (
+                    <div key={p.product_id} className="space-y-1">
+                      <div className="flex justify-between gap-2 text-xs">
+                        <span className="truncate font-semibold text-slate-800">
+                          {idx + 1}. {p.name} <span className="font-normal text-slate-400">({p.category})</span>
+                        </span>
+                        <span className="shrink-0 font-bold text-slate-900">
+                          {p.units_sold} units · ₹{fmt(p.revenue)}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className="h-full rounded-full bg-indigo-500 transition-all duration-500"
+                          style={{ width: `${Math.max(6, Math.round((p.units_sold / maxProdUnits) * 100))}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
+              <h2 className="text-sm font-bold text-slate-900">Category Sales Ranking ({range})</h2>
+              {topCategories.length === 0 ? (
+                <p className="text-xs text-slate-500">No category sales recorded in this period.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {topCategories.slice(0, 6).map((c, idx) => (
+                    <div key={c.category} className="space-y-1">
+                      <div className="flex justify-between gap-2 text-xs">
+                        <span className="truncate font-semibold text-slate-800">
+                          #{idx + 1} {c.category}
+                        </span>
+                        <span className="shrink-0 font-bold text-slate-900">
+                          {c.units_sold} units · ₹{fmt(c.revenue)}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            idx === 0 ? "bg-teal-600" : idx === 1 ? "bg-sky-500" : "bg-slate-400"
+                          }`}
+                          style={{ width: `${Math.max(6, Math.round((c.units_sold / maxCatUnits) * 100))}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">

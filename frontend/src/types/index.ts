@@ -120,6 +120,31 @@ export interface Purchase {
   items: PurchaseItem[];
 }
 
+export interface TopSellingProduct {
+  product_id: number;
+  name: string;
+  sku: string;
+  category: string;
+  units_sold: number;
+  revenue: number;
+}
+
+export interface TopSellingCategory {
+  category: string;
+  units_sold: number;
+  revenue: number;
+}
+
+export interface CategoryForecastItem {
+  category: string;
+  product_count?: number;
+  predicted_demand: number;
+  current_stock?: number;
+  reorder_qty?: number;
+  label?: string;
+  confidence_level?: string;
+}
+
 export interface BusinessSummary {
   range: string;
   sales_count: number;
@@ -141,6 +166,11 @@ export interface BusinessSummary {
     quantity: number;
     locked_value: number | null;
   }>;
+  top_product?: TopSellingProduct | null;
+  top_selling_products?: TopSellingProduct[];
+  top_category?: TopSellingCategory | null;
+  next_category?: TopSellingCategory | null;
+  top_selling_categories?: TopSellingCategory[];
   cogs?: number;
   gross_profit?: number;
   gross_margin_percent?: number;
