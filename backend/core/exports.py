@@ -109,6 +109,10 @@ def build_summary_pdf(business: Business, summary: dict) -> bytes:
         Spacer(1, 10),
     ]
 
+    top_product = summary.get("top_product")
+    top_category = summary.get("top_category")
+    next_category = summary.get("next_category")
+
     kpi_rows = [
         ["Metric", "Value"],
         ["Sales Count", str(summary["sales_count"])],
@@ -120,20 +124,85 @@ def build_summary_pdf(business: Business, summary: dict) -> bytes:
     if "gross_profit" in summary:
         kpi_rows.append(["Gross Profit", f"INR {summary['gross_profit']:,.2f}"])
         kpi_rows.append(["Gross Margin", f"{summary['gross_margin_percent']}%"])
-
-    t = Table(kpi_rows, colWidths=[90 * mm, 80 * mm])
-    t.setStyle(
-        TableStyle(
+    if top_product:
+        kpi_rows.append(
             [
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f172a")),
-                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
-                ("PADDING", (0, 0), (-1, -1), 6),
+                "Top-Selling Product",
+                f"{top_product['name']} ({top_product['units_sold']} units, INR {top_product['revenue']:,.2f})",
             ]
         )
-    )
+    if top_category:
+        kpi_rows.append(
+            [
+                "#1 Category Sold",
+                f"{top_category['category']} ({top_category['units_sold']} units, INR {top_category['revenue']:,.2f})",
+            ]
+        )
+    if next_category:
+        kpi_rows.append(
+            [
+                "#2 Next Category",
+                f"{next_category['category']} ({next_category['units_sold']} units, INR {next_category['revenue']:,.2f})",
+            ]
+        )
+
+    base_style = [
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f172a")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
+        ("PADDING", (0, 0), (-1, -1), 6),
+    ]
+
+    t = Table(kpi_rows, colWidths=[70 * mm, 100 * mm])
+    t.setStyle(TableStyle(base_style))
     elements.append(t)
+
+    top_products = summary.get("top_selling_products") or []
+    if top_products:
+        elements.append(Spacer(1, 14))
+        elements.append(Paragraph("<b>Top-Selling Products</b>", styles["Heading2"]))
+        prod_rows = [["Rank", "Product", "Category", "Units Sold", "Revenue (INR)"]]
+        for idx, p in enumerate(top_products[:10], start=1):
+            prod_rows.append(
+                [
+                    f"#{idx}",
+                    p["name"],
+                    p.get("category") or "Uncategorized",
+                    str(p["units_sold"]),
+                    f"{p['revenue']:,.2f}",
+                ]
+            )
+        pt = Table(prod_rows, colWidths=[16 * mm, 64 * mm, 36 * mm, 24 * mm, 30 * mm])
+        pt.setStyle(
+            TableStyle(
+                base_style + [("ALIGN", (3, 1), (-1, -1), "RIGHT")]
+            )
+        )
+        elements.append(pt)
+
+    top_categories = summary.get("top_selling_categories") or []
+    if top_categories:
+        elements.append(Spacer(1, 14))
+        elements.append(Paragraph("<b>Category Sales Ranking</b>", styles["Heading2"]))
+        cat_rows = [["Rank", "Category", "Units Sold", "Revenue (INR)"]]
+        for idx, c in enumerate(top_categories[:10], start=1):
+            cat_rows.append(
+                [
+                    f"#{idx}",
+                    c["category"],
+                    str(c["units_sold"]),
+                    f"{c['revenue']:,.2f}",
+                ]
+            )
+        ct = Table(cat_rows, colWidths=[20 * mm, 82 * mm, 32 * mm, 36 * mm])
+        ct.setStyle(
+            TableStyle(
+                base_style + [("ALIGN", (2, 1), (-1, -1), "RIGHT")]
+            )
+        )
+        elements.append(ct)
+
     doc.build(elements)
 
     pdf_bytes = buf.getvalue()
@@ -156,6 +225,50 @@ def build_summary_excel(business: Business, summary: dict) -> bytes:
     if "gross_profit" in summary:
         ws.append(["Gross Profit (INR)", summary["gross_profit"]])
         ws.append(["Gross Margin (%)", summary["gross_margin_percent"]])
+
+    top_product = summary.get("top_product")
+    top_category = summary.get("top_category")
+    next_category = summary.get("next_category")
+    if top_product:
+        ws.append(
+            [
+                "Top-Selling Product",
+                f"{top_product['name']} ({top_product['units_sold']} units, INR {top_product['revenue']:,.2f})",
+            ]
+        )
+    if top_category:
+        ws.append(
+            [
+                "#1 Category Sold",
+                f"{top_category['category']} ({top_category['units_sold']} units, INR {top_category['revenue']:,.2f})",
+            ]
+        )
+    if next_category:
+        ws.append(
+            [
+                "#2 Next Category",
+                f"{next_category['category']} ({next_category['units_sold']} units, INR {next_category['revenue']:,.2f})",
+            ]
+        )
+
+    ws_prod = wb.create_sheet("Top Products")
+    ws_prod.append(["Rank", "Product", "SKU", "Category", "Units Sold", "Revenue (INR)"])
+    for idx, p in enumerate(summary.get("top_selling_products") or [], start=1):
+        ws_prod.append(
+            [
+                idx,
+                p["name"],
+                p.get("sku", ""),
+                p.get("category", "Uncategorized"),
+                p["units_sold"],
+                p["revenue"],
+            ]
+        )
+
+    ws_cat = wb.create_sheet("Top Categories")
+    ws_cat.append(["Rank", "Category", "Units Sold", "Revenue (INR)"])
+    for idx, c in enumerate(summary.get("top_selling_categories") or [], start=1):
+        ws_cat.append([idx, c["category"], c["units_sold"], c["revenue"]])
 
     ws_low = wb.create_sheet("Low Stock Alerts")
     ws_low.append(["Product", "SKU", "Current Qty", "Threshold"])
